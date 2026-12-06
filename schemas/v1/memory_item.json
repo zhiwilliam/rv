@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/memory_item.json",
+  "title": "MemoryItem",
+  "type": "object",
+  "required": ["memory_id", "agent", "kind", "title", "content"],
+  "properties": {
+    "memory_id": { "type": "string" },
+    "agent": { "type": "string" },
+    "kind": { "type": "string" },
+    "title": { "type": "string" },
+    "capability_tags": { "type": "array", "items": { "type": "string" } },
+    "content": { "type": "object" },
+    "score": { "type": "object" },
+    "provenance": { "type": "object" },
+    "expires_at": { "type": ["string", "null"] }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/task_graph.json",
+  "title": "TaskGraph",
+  "type": "object",
+  "required": ["graph_id", "agent", "nodes", "revision"],
+  "properties": {
+    "graph_id": { "type": "string" },
+    "agent": { "type": "string", "enum": ["planner", "search", "web"] },
+    "goal_ref": { "type": ["string", "null"] },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/node" }
+    },
+    "revision": { "type": "integer", "minimum": 0 },
+    "replan_log": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/replan_entry" }
+    },
+    "max_replan_count": { "type": "integer", "minimum": 0 },
+    "max_nodes": { "type": "integer", "minimum": 1 }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["task_id", "kind", "status"],
+      "properties": {
+        "task_id": { "type": "string" },
+        "kind": { "type": "string" },
+        "payload": { "type": "object" },
+        "depends_on": { "type": "array", "items": { "type": "string" } },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "running", "ok", "failed", "cancelled", "paused"]
+        },
+        "priority": { "type": "integer" },
+        "idempotency_key": { "type": ["string", "null"] },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "max_retries": { "type": "integer" },
+            "timeout_sec": { "type": "integer" }
+          }
+        },
+        "result": {}
+      }
+    },
+    "replan_entry": {
+      "type": "object",
+      "required": ["at", "reason", "ops"],
+      "properties": {
+        "at": { "type": "string" },
+        "reason": { "type": "string" },
+        "ops": { "type": "array" }
+      }
+    }
+  }
+}

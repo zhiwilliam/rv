@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/browse_result.json",
+  "title": "BrowseResult",
+  "type": "object",
+  "required": ["browse_id", "status"],
+  "properties": {
+    "browse_id": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "partial",
+        "failed",
+        "needs_human",
+        "paused_for_login",
+        "paused_for_captcha",
+        "cancelled_by_timeout"
+      ]
+    },
+    "final_url": { "type": ["string", "null"] },
+    "extracted": { "type": "object" },
+    "evidence": { "type": "object" },
+    "effect_stats": { "type": "object" },
+    "resume_handle": { "type": ["string", "null"] },
+    "steps_taken": { "type": "integer" },
+    "error": { "type": ["string", "null"] }
+  }
+}

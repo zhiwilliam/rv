@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/browse_task.json",
+  "title": "BrowseTask",
+  "type": "object",
+  "required": ["browse_id", "start_url", "goal"],
+  "properties": {
+    "browse_id": { "type": "string" },
+    "start_url": { "type": "string" },
+    "goal": { "type": "string" },
+    "extract_schema": { "type": "object" },
+    "allowed_actions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "allowed_domains": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "max_steps": { "type": "integer" },
+        "timeout_sec": { "type": "integer" },
+        "max_fail_streak": { "type": "integer" }
+      }
+    },
+    "viewport": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "integer" },
+        "height": { "type": "integer" }
+      }
+    },
+    "human_hints": { "type": "object" }
+  }
+}

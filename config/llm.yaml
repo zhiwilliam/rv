@@ -1,0 +1,38 @@
+roles:
+  web_vl:
+    provider: ollama
+    model: qwen2.5vl:7b
+    temperature: 0.1
+    timeout_sec: 90
+  reflect:
+    provider: ollama
+    model: qwen2.5:7b
+    temperature: 0.2
+    timeout_sec: 60
+  # optional text roles — pull when needed: ollama pull qwen2.5:14b
+  planner:
+    provider: ollama
+    model: qwen2.5vl:7b
+    temperature: 0.2
+    timeout_sec: 180
+  search:
+    provider: ollama
+    model: qwen2.5vl:7b
+    temperature: 0.2
+    timeout_sec: 120
+
+providers:
+  ollama:
+    kind: openai_compatible
+    base_url: http://localhost:11434/v1
+    api_key_env: null
+  openai_compatible:
+    kind: openai_compatible
+    base_url: ${LLM_CLOUD_BASE_URL}
+    api_key_env: LLM_CLOUD_API_KEY
+
+policy:
+  allow_cloud_vision: false
+  require_redact_before_cloud_vision: true
+  fallback:
+    web_vl: ollama

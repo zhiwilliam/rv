@@ -1,0 +1,13 @@
+capability_id: border_wait
+version: "0.1.0"
+description: "TODO: describe border_wait"
+risk_level: medium  # low|medium|high|legal_sensitive
+tool_bindings: []
+web_fallbacks: []
+cache_ttl_sec: 3600
+hard_constraints: []
+soft_constraints: []
+plan_hooks:
+  - on_trip_init
+  - on_route_ready
+  - on_finalize

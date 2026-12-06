@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/replan_op.json",
+  "title": "ReplanOp",
+  "type": "object",
+  "required": ["op"],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": ["add", "cancel", "patch_payload", "reprioritize", "add_dependency", "split", "replace"]
+    },
+    "task_id": { "type": "string" },
+    "kind": { "type": "string" },
+    "payload": { "type": "object" },
+    "depends_on": { "type": "array", "items": { "type": "string" } },
+    "priority": { "type": "integer" },
+    "idempotency_key": { "type": "string" }
+  }
+}

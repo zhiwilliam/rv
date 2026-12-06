@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/search_result.json",
+  "title": "SearchResult",
+  "type": "object",
+  "required": ["task_id", "status", "capability"],
+  "properties": {
+    "task_id": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "partial", "failed", "needs_human"]
+    },
+    "capability": { "type": "string" },
+    "answers": { "type": "object" },
+    "field_status": { "type": "object" },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "conflicts": { "type": "array" },
+    "followups_suggested": { "type": "array", "items": { "type": "string" } },
+    "metrics": { "type": "object" }
+  }
+}

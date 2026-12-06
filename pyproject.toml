@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rv-travel-planner"
+version = "0.1.0"
+description = "RV travel planning multi-agent system (Phase 0+)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.6",
+  "httpx>=0.27",
+  "Pillow>=10.0",
+  "PyYAML>=6.0",
+  "jsonschema>=4.21",
+  "python-frontmatter>=1.1",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "python-multipart>=0.0.9",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+web = ["playwright>=1.42"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+rv = "rv_host.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["packages", "apps"]
+include = [
+  "rv_contracts*",
+  "rv_llm*",
+  "rv_runtime*",
+  "rv_prompts*",
+  "rv_memory*",
+  "rv_agent_web*",
+  "rv_agent_search*",
+  "rv_agent_planner*",
+  "rv_tools*",
+  "rv_host*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages", "apps"]

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="rv-test-fixture">
+  <wpt lat="37.7450" lon="-119.5930">
+    <name>Established Campground - Fixture Upper Pines Area</name>
+    <desc>Test only — not real iOverlander data. Full hookup mock.</desc>
+    <type>Established Campground</type>
+  </wpt>
+  <wpt lat="37.7600" lon="-119.5500">
+    <name>Wild Camping - Fixture Forest Pullout</name>
+    <desc>Boondock style fixture point near corridor.</desc>
+    <type>Wild Camping</type>
+  </wpt>
+  <wpt lat="37.8000" lon="-119.7000">
+    <name>Dump Station - Fixture Service</name>
+    <desc>Sanitation dump fixture.</desc>
+    <type>Dump Station</type>
+  </wpt>
+  <wpt lat="34.0000" lon="-118.0000">
+    <name>Informal Campsite - Far Away Fixture</name>
+    <desc>Should be filtered out by radius from Yosemite-area queries.</desc>
+    <type>Informal Campsite</type>
+  </wpt>
+</gpx>

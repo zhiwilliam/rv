@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RV Planner — Google Map + Chat</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --line: #2c3845;
+      --text: #e7eef6;
+      --muted: #8fa3b8;
+      --accent: #3d9cf0;
+      --ok: #3ecf8e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, #1b2a3a, var(--bg));
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15,20,25,.85);
+      backdrop-filter: blur(8px);
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    header .meta { color: var(--muted); font-size: 12px; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(340px, 1.05fr) 1.1fr;
+      min-height: 0;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 1.4fr 1fr; }
+    }
+    section {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+    }
+    section:last-child { border-right: none; }
+    #leftPane {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      --itinerary-pct: 20%;
+    }
+    #leftPane.has-itinerary {
+      --itinerary-pct: 46%;
+    }
+    #chatPane {
+      flex: 1 1 auto;
+      min-height: 140px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+    #leftSplitBar {
+      flex: 0 0 8px;
+      cursor: row-resize;
+      touch-action: none;
+      position: relative;
+      background: linear-gradient(180deg, #1a2430, #121a22);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      z-index: 3;
+    }
+    #leftSplitBar::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 36px;
+      height: 3px;
+      margin: -1.5px 0 0 -18px;
+      border-radius: 2px;
+      background: #4a6078;
+    }
+    #leftSplitBar:hover,
+    #leftSplitBar.is-dragging {
+      background: #1c2c3c;
+    }
+    #leftSplitBar:hover::after,
+    #leftSplitBar.is-dragging::after {
+      background: var(--accent);
+    }
+    #itineraryPanel {
+      flex: 0 0 var(--itinerary-pct);
+      min-height: 56px;
+      max-height: calc(100% - 160px);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: #0c1218;
+      overflow: hidden;
+    }
+    #itineraryPanel.is-empty {
+      /* keep compact until a plan exists */
+      min-height: 52px;
+    }
+    #itineraryPanel.is-empty .it-panel-body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #itineraryPanel.is-empty .it-panel-empty {
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .it-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      color: #9ec5e8;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: .02em;
+      flex-shrink: 0;
+    }
+    .it-panel-header .it-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .it-panel-header .it-actions button {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .it-panel-body {
+      flex: 1;
+      overflow: auto;
+      padding: 10px 12px 16px;
+      font-size: 13px;
+      min-height: 0;
+    }
+    .it-panel-empty {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      line-height: 1.5;
+      padding: 24px 16px;
+      max-width: 280px;
+    }
+    .it-panel-body .it-hint {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .label {
+      padding: 10px 16px;
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    #messages {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bubble {
+      max-width: 92%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      line-height: 1.45;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+    .bubble.user { align-self: flex-end; background: #243447; }
+    .bubble.agent { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+    .bubble.thinking {
+      align-self: flex-start;
+      background: #141c24;
+      border: 1px dashed #3a4d63;
+      max-width: 96%;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .bubble.thinking summary {
+      cursor: pointer;
+      color: #9ec5e8;
+      font-weight: 600;
+      list-style: none;
+    }
+    .bubble.thinking summary::-webkit-details-marker { display: none; }
+    .bubble.thinking .step {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #2a3848;
+    }
+    .bubble.thinking .step-title {
+      color: #c5d6e8;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .bubble.thinking .step-kind {
+      display: inline-block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: #6f8aa6;
+      margin-right: 6px;
+    }
+    .downloads {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+      align-self: flex-start;
+    }
+    .downloads a {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #1a2836;
+      color: #9ec5e8;
+      text-decoration: none;
+      font-size: 13px;
+    }
+    .downloads a:hover { border-color: #3d9cf0; color: #d7ebff; }
+    .task-board {
+      align-self: stretch;
+      background: #101820;
+      border: 1px solid #2a3a4c;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .task-board .tb-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: baseline;
+      margin-bottom: 8px;
+      color: #9ec5e8;
+      font-weight: 600;
+    }
+    .task-board .tb-meta {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    .task-board ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .task-board li {
+      margin: 4px 0;
+      padding: 4px 0 4px 0;
+    }
+    .task-board li ul {
+      margin-left: 14px;
+      padding-left: 10px;
+      border-left: 1px solid #2a3a4c;
+    }
+    .tb-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .tb-status {
+      flex: 0 0 auto;
+      min-width: 52px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid #3a4d63;
+      color: #8aa4bc;
+      text-align: center;
+    }
+    .tb-status.pending { border-color: #4a5563; color: #8b97a5; }
+    .tb-status.running { border-color: #3d9cf0; color: #7ec4ff; background: #132433; }
+    .tb-status.ok { border-color: #3ecf8e; color: #6ee7b0; }
+    .tb-status.failed { border-color: #e85d5d; color: #ff9b9b; }
+    .tb-status.paused { border-color: #e8a54b; color: #f0c57a; }
+    .tb-status.cancelled { border-color: #555; color: #777; text-decoration: line-through; }
+    .tb-title { color: #d5e3f0; font-weight: 500; }
+    .tb-detail { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .tb-agent {
+      font-size: 10px;
+      color: #6f8aa6;
+      margin-left: 4px;
+    }
+    .itinerary {
+      align-self: stretch;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      font-size: 13px;
+    }
+    .itinerary .it-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      color: #9ec5e8;
+      font-weight: 600;
+    }
+    .itinerary .it-hint {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 12px;
+      width: 100%;
+    }
+    .it-day {
+      border-top: 1px solid #243244;
+      padding: 12px 0 8px 4px;
+      margin-left: 0;
+    }
+    .it-day h4 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      color: #d7ebff;
+      padding-left: 0;
+    }
+    .it-group {
+      margin: 8px 0 10px 12px;
+      padding-left: 12px;
+      border-left: 2px solid #2a3a4c;
+    }
+    .it-group-title {
+      color: #8aa4bc;
+      font-size: 12px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .it-item {
+      position: relative;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      padding: 6px 8px 6px 16px;
+      margin-left: 4px;
+      border-radius: 8px;
+      cursor: default;
+    }
+    .it-item:hover {
+      background: #162230;
+    }
+    .it-item input {
+      margin-top: 3px;
+    }
+    .it-item .it-name {
+      color: #d5e3f0;
+      font-weight: 500;
+    }
+    .it-item .it-meta {
+      color: var(--muted);
+      font-size: 11px;
+    }
+    /* Floating detail tip — positioned at cursor, shown after hover dwell */
+    .it-tip-float {
+      display: none;
+      position: fixed;
+      z-index: 4000;
+      min-width: 220px;
+      max-width: min(340px, calc(100vw - 16px));
+      max-height: min(60vh, 420px);
+      overflow: auto;
+      padding: 10px 12px;
+      background: #1a2736;
+      border: 1px solid #3d9cf0;
+      border-radius: 10px;
+      color: #c5d6e8;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: 0 10px 28px rgba(0,0,0,.45);
+      pointer-events: auto;
+    }
+    .it-tip-float.is-open { display: block; }
+    .it-tip-float a {
+      color: #7ec4ff;
+      word-break: break-all;
+    }
+    .it-tip-float .row { margin: 3px 0; }
+    .it-sched {
+      margin: 8px 0 6px 12px;
+      padding: 8px 10px 8px 16px;
+      background: #141c24;
+      border-radius: 8px;
+      color: #9ec5e8;
+      font-size: 12px;
+      border-left: 2px solid #3d9cf0;
+    }
+    .it-sched ul {
+      margin: 4px 0 0;
+      padding-left: 18px;
+    }
+    .it-sched-drive { color: #7dcea0; }
+    .it-sched-meal { color: #f0c674; }
+    .it-sched-buffer { color: #8a9aab; font-style: italic; }
+    .schedule-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 10, 16, .62);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .schedule-modal-backdrop[hidden] { display: none !important; }
+    .schedule-modal {
+      width: min(720px, 100%);
+      max-height: min(86vh, 900px);
+      background: #121a22;
+      border: 1px solid #2c4054;
+      border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.45);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .schedule-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      color: #9ec5e8;
+      font-weight: 600;
+    }
+    .schedule-modal-body {
+      overflow: auto;
+      padding: 12px 16px 18px;
+      font-size: 13px;
+    }
+    .schedule-modal-body .day-block {
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #243244;
+    }
+    .schedule-modal-body .day-block:last-child { border-bottom: 0; }
+    .schedule-modal-body h4 {
+      margin: 0 0 8px;
+      color: #d7ebff;
+      font-size: 14px;
+    }
+    .schedule-modal-body ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .schedule-modal-body li { margin: 4px 0; line-height: 1.4; }
+    .schedule-modal-body .summary {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+    }
+    .schedule-modal-header button.secondary {
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+    .it-drive {
+      margin: 8px 0 6px 12px;
+      padding: 8px 10px 8px 16px;
+      background: #132433;
+      border-radius: 8px;
+      color: #9ec5e8;
+      font-size: 12px;
+      border-left: 2px solid #3ecf8e;
+    }
+    .it-drive ul {
+      margin: 4px 0 0;
+      padding-left: 18px;
+    }
+    .it-item.too-far .it-name { color: #a89a8a; }
+    .it-item .it-near {
+      color: #7ec4ff;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+    .it-item .it-far-flag {
+      color: #e8a54b;
+      font-size: 11px;
+    }
+    .it-drive li { margin: 2px 0; color: #c5d6e8; }
+    .it-fee {
+      color: #f0c57a;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      border-top: 1px solid var(--line);
+      background: rgba(0,0,0,.2);
+      flex-shrink: 0;
+    }
+    .composer input {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    button {
+      background: var(--accent);
+      color: #041018;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #314257; color: var(--text); }
+    button.mode-on { background: var(--ok); color: #041018; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    #canvasWrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: #121820;
+    }
+    #gmap {
+      position: absolute;
+      inset: 0;
+    }
+    #mapFallback {
+      display: none;
+      position: absolute;
+      inset: 0;
+      padding: 24px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      background: #121820;
+    }
+    #canvasImg {
+      display: none;
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      max-width: 160px;
+      max-height: 100px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.4);
+      z-index: 2;
+    }
+    .ask {
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      min-height: 44px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; flex-shrink: 0; }
+    .toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .toolbar button { padding: 6px 10px; font-size: 12px; }
+    .memory-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 12px 8px;
+      padding: 8px 10px;
+      background: #121a22;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .memory-bar .memory-summary {
+      color: #9eb4c9;
+      line-height: 1.35;
+      flex: 1;
+      min-width: 0;
+    }
+    .memory-bar button {
+      padding: 5px 10px;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .interest-edit {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 0 2px 4px;
+    }
+    .interest-edit .interest-hint {
+      color: #7a8fa3;
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .interest-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .interest-chip {
+      border: 1px solid #2a3a4a;
+      background: #0f161d;
+      color: #c5d6e8;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+    .interest-chip.on {
+      border-color: #3d8fd1;
+      background: #16324a;
+      color: #e8f4ff;
+    }
+    .interest-chip:hover { border-color: #4a9fd8; }
+    .profile-box {
+      display: none;
+    }
+    .profile-box h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #c5d6e8;
+    }
+    .profile-box .hint {
+      color: var(--muted);
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+    .profile-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      align-items: center;
+    }
+    .profile-grid label { color: #9eb4c9; }
+    .profile-grid input[type="text"],
+    .profile-grid input[type="date"] {
+      width: 100%;
+      background: #0b1117;
+      border: 1px solid #2a3a4a;
+      color: #e8eef5;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .profile-grid .span2 { grid-column: 1 / -1; }
+    .profile-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .profile-summary { margin-top: 6px; color: #7dcea0; }
+    .it-avail { color: #7dcea0; font-size: 11px; margin-top: 2px; }
+    .it-avail.need { color: #f0c674; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="appTitle">RV Travel Planner · Google Map</h1>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="meta" id="appMeta">真实底图 · 路线 / 避让区 / 营地标注</div>
+      <div class="toolbar">
+        <button class="secondary" id="btnLangZh" type="button">中文</button>
+        <button class="secondary" id="btnLangEn" type="button">EN</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="leftPane">
+      <div id="chatPane">
+        <div class="label" id="chatLabel">对话</div>
+        <div class="memory-bar" id="memoryBar">
+          <span class="memory-summary" id="profileSummary">尚未记住资料</span>
+          <button type="button" class="secondary" id="btnProfileReset">重置记忆</button>
+        </div>
+        <div class="interest-edit" id="interestEdit">
+          <div class="interest-hint" id="interestHint">爱好（可点选修改；沿途检索会优先这些）：</div>
+          <div class="interest-chips" id="interestChips"></div>
+        </div>
+        <div id="messages"></div>
+        <div class="composer">
+          <input id="input" placeholder="/plan /trip /lang en …" />
+          <button id="send">发送</button>
+        </div>
+        <div class="actions">
+          <button class="secondary" id="btnTrip">多伦多→千岛湖</button>
+          <button class="secondary" id="btnPlan">旧版 /plan</button>
+          <button class="secondary" id="btnReplan">改线</button>
+          <button class="secondary" id="btnServices">沿途补给</button>
+          <button class="secondary" id="btnEvents">当地事件</button>
+          <button class="secondary" id="btnResume" disabled>继续（登录后）</button>
+        </div>
+      </div>
+      <div id="leftSplitBar" role="separator" aria-orientation="horizontal" aria-label="调整对话与行程高度" title="拖动调整高度"></div>
+      <aside id="itineraryPanel" class="is-empty" aria-label="行程安排">
+        <div class="it-panel-header">
+          <span id="itineraryPanelTitle">行程安排</span>
+          <div class="it-actions">
+            <button type="button" class="secondary" id="btnViewSchedule" disabled>查看时间表</button>
+            <button type="button" id="btnApplyItinerary" disabled>按勾选重新安排路线/时间</button>
+          </div>
+        </div>
+        <div class="it-panel-body" id="itineraryPanelBody">
+          <div class="it-hint" id="itineraryHint" hidden></div>
+          <div id="itineraryContent"></div>
+          <div class="it-panel-empty" id="itineraryEmpty">
+            生成行程后，将在此显示每日景点、午餐/晚餐与过夜安排，可勾选后重新排线。
+          </div>
+        </div>
+      </aside>
+    </section>
+    <section>
+      <div class="label">
+        <span id="mapLabel">Google 地图</span>
+        <div class="toolbar">
+          <button class="secondary" id="modeSelect">点选营地</button>
+          <button class="secondary" id="modeAvoid">画避让区</button>
+          <button class="secondary" id="btnClearDraft">清除草稿</button>
+          <button id="btnCommitAvoid" disabled>提交避让区</button>
+        </div>
+      </div>
+      <div id="canvasWrap">
+        <div id="gmap"></div>
+        <div id="mapFallback"></div>
+        <img id="canvasImg" alt="canvas" />
+      </div>
+      <div class="ask" id="ask">正在加载 Google 地图…</div>
+    </section>
+  </main>
+  <div id="scheduleModalBackdrop" class="schedule-modal-backdrop" hidden>
+    <div class="schedule-modal" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+      <div class="schedule-modal-header">
+        <span id="scheduleModalTitle">完整行程时间表</span>
+        <button type="button" class="secondary" id="btnCloseSchedule">关闭</button>
+      </div>
+      <div class="schedule-modal-body" id="scheduleModalBody"></div>
+    </div>
+  </div>
+  <script>
+    const messages = document.getElementById('messages');
+    const input = document.getElementById('input');
+    const canvasImg = document.getElementById('canvasImg');
+    const ask = document.getElementById('ask');
+    const btnResume = document.getElementById('btnResume');
+    const btnCommitAvoid = document.getElementById('btnCommitAvoid');
+    const mapFallback = document.getElementById('mapFallback');
+
+    let resumeHandle = null;
+    let mode = 'select';
+    let draftRing = [];
+    let mapData = null;
+    let gmap = null;
+    let mapsReady = false;
+    let routePolyline = null;
+    let avoidPolygons = [];
+    let draftPolygon = null;
+    let draftMarkers = [];
+    let poiMarkers = [];
+    let viaMarkers = [];
+    let mapClickListener = null;
+    let lang = localStorage.getItem('rv_lang') || 'zh';
+    let ui = {};
+
+    function applyUi(bundle) {
+      ui = bundle || {};
+      const set = (id, key) => {
+        const el = document.getElementById(id);
+        if (el && ui[key]) el.textContent = ui[key];
+      };
+      set('appTitle', 'app_title');
+      set('appMeta', 'app_meta');
+      set('chatLabel', 'chat_label');
+      set('mapLabel', 'map_label');
+      set('send', 'send');
+      set('btnTrip', 'btn_trip');
+      set('btnPlan', 'btn_plan');
+      set('btnReplan', 'btn_replan');
+      set('btnServices', 'btn_services');
+      set('btnEvents', 'btn_events');
+      set('btnResume', 'btn_resume');
+      set('modeSelect', 'mode_select');
+      set('modeAvoid', 'mode_avoid');
+      set('btnClearDraft', 'clear_draft');
+      set('btnCommitAvoid', 'commit_avoid');
+      if (ui.placeholder) input.placeholder = ui.placeholder;
+      const setT = (id, key) => { const el = document.getElementById(id); if (el && ui[key]) el.textContent = ui[key]; };
+      setT('btnProfileReset', 'profile_reset');
+      const interestHint = document.getElementById('interestHint');
+      if (interestHint) {
+        interestHint.textContent = ui.interest_hint
+          || (lang === 'zh'
+            ? '爱好（可点选修改；沿途检索会优先这些）：'
+            : 'Hobbies (tap to edit; along-route search prefers these):');
+      }
+      const applyBtn = document.getElementById('btnApplyItinerary');
+      if (applyBtn && ui.apply_selections) applyBtn.textContent = ui.apply_selections;
+      const viewBtn = document.getElementById('btnViewSchedule');
+      if (viewBtn && ui.view_schedule) viewBtn.textContent = ui.view_schedule;
+      const panelTitle = document.getElementById('itineraryPanelTitle');
+      if (panelTitle && ui.itinerary_title) panelTitle.textContent = ui.itinerary_title;
+      const emptyEl = document.getElementById('itineraryEmpty');
+      if (emptyEl && ui.itinerary_empty) emptyEl.textContent = ui.itinerary_empty;
+      document.getElementById('btnLangZh').classList.toggle('mode-on', lang === 'zh');
+      document.getElementById('btnLangEn').classList.toggle('mode-on', lang === 'en');
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    }
+
+    async function setLang(next) {
+      lang = next;
+      localStorage.setItem('rv_lang', lang);
+      const data = await postJSON('/api/lang', { lang });
+      applyUi(data.ui || {});
+      if (data.reply) addBubble('agent', data.reply);
+      setMode(mode);
+    }
+
+    function addBubble(role, text) {
+      const d = document.createElement('div');
+      d.className = 'bubble ' + role;
+      d.textContent = text;
+      messages.appendChild(d);
+      messages.scrollTop = messages.scrollHeight;
+      return d;
+    }
+
+    function addDownloads(downloads) {
+      if (!downloads || typeof downloads !== 'object') return;
+      const order = [
+        ['pdf', ui.dl_pdf || 'PDF'],
+        ['gpx', ui.dl_gpx || 'GPX'],
+        ['geojson', ui.dl_geojson || 'GeoJSON'],
+      ];
+      const wrap = document.createElement('div');
+      wrap.className = 'downloads';
+      let n = 0;
+      order.forEach(([key, label]) => {
+        const href = downloads[key];
+        if (!href) return;
+        const a = document.createElement('a');
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = label;
+        wrap.appendChild(a);
+        n++;
+      });
+      if (!n) return;
+      messages.appendChild(wrap);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function statusLabel(st) {
+      const map = {
+        pending: ui.tb_pending || '待办',
+        running: ui.tb_running || '进行中',
+        ok: ui.tb_ok || '完成',
+        failed: ui.tb_failed || '失败',
+        paused: ui.tb_paused || '暂停',
+        cancelled: ui.tb_cancelled || '取消',
+      };
+      return map[st] || st || '待办';
+    }
+
+    function renderBoardNodes(nodes, ul) {
+      (nodes || []).forEach((n) => {
+        const li = document.createElement('li');
+        const row = document.createElement('div');
+        row.className = 'tb-row';
+        const st = document.createElement('span');
+        st.className = 'tb-status ' + (n.status || 'pending');
+        st.textContent = statusLabel(n.status);
+        const body = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'tb-title';
+        title.textContent = n.title || n.task_id || '';
+        if (n.specialist || n.kind) {
+          const ag = document.createElement('span');
+          ag.className = 'tb-agent';
+          ag.textContent = n.specialist || n.kind;
+          title.appendChild(ag);
+        }
+        body.appendChild(title);
+        if (n.detail) {
+          const d = document.createElement('div');
+          d.className = 'tb-detail';
+          d.textContent = String(n.detail).slice(0, 240);
+          body.appendChild(d);
+        }
+        row.appendChild(st);
+        row.appendChild(body);
+        li.appendChild(row);
+        if (n.children && n.children.nodes && n.children.nodes.length) {
+          const childUl = document.createElement('ul');
+          if (n.children.label || n.children.agent) {
+            const lab = document.createElement('div');
+            lab.className = 'tb-detail';
+            lab.textContent = (n.children.label || n.children.agent) +
+              (n.children.summary
+                ? ` · ok ${n.children.summary.ok || 0}/${n.children.summary.total || 0}`
+                : '');
+            li.appendChild(lab);
+          }
+          renderBoardNodes(n.children.nodes, childUl);
+          li.appendChild(childUl);
+        }
+        ul.appendChild(li);
+      });
+    }
+
+    let liveBoardEl = null;
+    let boardPollTimer = null;
+
+    function renderTaskBoard(board, { live } = {}) {
+      if (!board || !board.nodes) return null;
+      const wrap = document.createElement('div');
+      wrap.className = 'task-board';
+      const head = document.createElement('div');
+      head.className = 'tb-head';
+      const title = document.createElement('span');
+      title.textContent = board.label || board.agent || (ui.tb_title || '任务编排');
+      head.appendChild(title);
+      const meta = document.createElement('span');
+      meta.className = 'tb-meta';
+      const s = board.summary || {};
+      meta.textContent = [
+        s.running ? `进行中 ${s.running}` : null,
+        `完成 ${s.ok || 0}/${s.total || board.nodes.length}`,
+        s.failed ? `失败 ${s.failed}` : null,
+        live ? '· 实时' : null,
+      ].filter(Boolean).join(' · ');
+      head.appendChild(meta);
+      wrap.appendChild(head);
+      const ul = document.createElement('ul');
+      renderBoardNodes(board.nodes, ul);
+      wrap.appendChild(ul);
+      return wrap;
+    }
+
+    function showLiveBoard(board) {
+      const el = renderTaskBoard(board, { live: true });
+      if (!el) return;
+      if (liveBoardEl && liveBoardEl.parentNode) {
+        liveBoardEl.replaceWith(el);
+      } else {
+        messages.appendChild(el);
+      }
+      liveBoardEl = el;
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function stopBoardPoll() {
+      if (boardPollTimer) {
+        clearInterval(boardPollTimer);
+        boardPollTimer = null;
+      }
+    }
+
+    function startBoardPoll() {
+      stopBoardPoll();
+      liveBoardEl = null;
+      boardPollTimer = setInterval(async () => {
+        try {
+          const b = await fetch('/api/task-board').then((r) => r.json());
+          if (b && b.nodes && b.nodes.length) showLiveBoard(b);
+        } catch (_) { /* ignore */ }
+      }, 800);
+    }
+
+    function addTaskBoard(board) {
+      stopBoardPoll();
+      const el = renderTaskBoard(board, { live: false });
+      if (!el) return;
+      if (liveBoardEl && liveBoardEl.parentNode) {
+        liveBoardEl.replaceWith(el);
+        liveBoardEl = null;
+      } else {
+        messages.appendChild(el);
+      }
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    let currentDayPlans = null;
+    let itineraryEl = null; // #itineraryContent
+    let itineraryRefreshTimer = null;
+    /** Source of truth for checkboxes: key = `${day}|${kind}|${id}` → boolean */
+    const itinerarySelection = new Map();
+    const itineraryPanel = document.getElementById('itineraryPanel');
+    const leftPane = document.getElementById('leftPane');
+    const leftSplitBar = document.getElementById('leftSplitBar');
+    const itineraryContent = document.getElementById('itineraryContent');
+    const itineraryHint = document.getElementById('itineraryHint');
+    const itineraryEmpty = document.getElementById('itineraryEmpty');
+    const itineraryPanelBody = document.getElementById('itineraryPanelBody');
+    const btnApplyItinerary = document.getElementById('btnApplyItinerary');
+
+    const SPLIT_EMPTY_KEY = 'rv_left_split_empty';
+    const SPLIT_FULL_KEY = 'rv_left_split_full';
+    const SPLIT_EMPTY_DEFAULT = 18;
+    const SPLIT_FULL_DEFAULT = 46;
+
+    function clampSplitPct(pct) {
+      return Math.max(12, Math.min(78, Number(pct) || SPLIT_EMPTY_DEFAULT));
+    }
+
+    function currentSplitMode() {
+      return (itineraryPanel && !itineraryPanel.classList.contains('is-empty')) ? 'full' : 'empty';
+    }
+
+    function applyItinerarySplit(pct, { persist } = {}) {
+      if (!leftPane) return;
+      const mode = currentSplitMode();
+      const value = clampSplitPct(pct);
+      leftPane.style.setProperty('--itinerary-pct', `${value}%`);
+      if (persist) {
+        try {
+          localStorage.setItem(mode === 'full' ? SPLIT_FULL_KEY : SPLIT_EMPTY_KEY, String(value));
+        } catch (_) { /* ignore */ }
+      }
+    }
+
+    function restoreItinerarySplit() {
+      if (!leftPane) return;
+      const mode = currentSplitMode();
+      let pct = mode === 'full' ? SPLIT_FULL_DEFAULT : SPLIT_EMPTY_DEFAULT;
+      try {
+        const raw = localStorage.getItem(mode === 'full' ? SPLIT_FULL_KEY : SPLIT_EMPTY_KEY);
+        if (raw != null && raw !== '') pct = clampSplitPct(parseFloat(raw));
+      } catch (_) { /* ignore */ }
+      if (mode === 'full') leftPane.classList.add('has-itinerary');
+      else leftPane.classList.remove('has-itinerary');
+      applyItinerarySplit(pct, { persist: false });
+    }
+
+    function bindLeftSplitBar() {
+      if (!leftSplitBar || !leftPane || leftSplitBar.dataset.bound) return;
+      leftSplitBar.dataset.bound = '1';
+      let dragging = false;
+
+      const onMove = (clientY) => {
+        const rect = leftPane.getBoundingClientRect();
+        if (rect.height < 80) return;
+        const fromBottom = rect.bottom - clientY;
+        const pct = clampSplitPct((fromBottom / rect.height) * 100);
+        applyItinerarySplit(pct, { persist: false });
+      };
+
+      leftSplitBar.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        leftSplitBar.classList.add('is-dragging');
+        leftSplitBar.setPointerCapture(e.pointerId);
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+      });
+      leftSplitBar.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        onMove(e.clientY);
+      });
+      const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        leftSplitBar.classList.remove('is-dragging');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        onMove(e.clientY);
+        const raw = getComputedStyle(leftPane).getPropertyValue('--itinerary-pct').replace('%', '').trim();
+        applyItinerarySplit(parseFloat(raw), { persist: true });
+      };
+      leftSplitBar.addEventListener('pointerup', endDrag);
+      leftSplitBar.addEventListener('pointercancel', endDrag);
+      leftSplitBar.addEventListener('dblclick', () => {
+        applyItinerarySplit(
+          currentSplitMode() === 'full' ? SPLIT_FULL_DEFAULT : SPLIT_EMPTY_DEFAULT,
+          { persist: true },
+        );
+      });
+    }
+
+    function selKey(day, kind, id) {
+      return `${day}|${kind}|${id || ''}`;
+    }
+
+    function rememberSelection(day, kind, id, name, selected) {
+      const k = selKey(day, kind, id || name);
+      itinerarySelection.set(k, !!selected);
+      if (name && id && name !== id) {
+        itinerarySelection.set(selKey(day, kind, name), !!selected);
+      }
+    }
+
+    function isSelected(day, kind, id, name, serverSelected) {
+      const k1 = selKey(day, kind, id);
+      const k2 = selKey(day, kind, name);
+      if (itinerarySelection.has(k1)) return itinerarySelection.get(k1);
+      if (name && itinerarySelection.has(k2)) return itinerarySelection.get(k2);
+      return !!serverSelected;
+    }
+
+    function syncSelectionFromPlans(dayPlans) {
+      (dayPlans || []).forEach((d) => {
+        const di = d.day_index;
+        const groups = [
+          ['attraction', d.attractions],
+          ['event', d.events],
+          ['lunch', (d.meals || {}).lunch],
+          ['dinner', (d.meals || {}).dinner],
+          ['overnight', d.overnight],
+          ['service', d.services],
+        ];
+        groups.forEach(([kind, items]) => {
+          (items || []).forEach((it) => {
+            const id = it.id || it.name;
+            const k = selKey(di, kind, id);
+            if (!itinerarySelection.has(k)) {
+              itinerarySelection.set(k, !!it.selected);
+            }
+          });
+        });
+      });
+    }
+
+    function applyLocalSelectionToPlans(dayPlans) {
+      return (dayPlans || []).map((d) => {
+        const di = d.day_index;
+        const mapList = (items, kind) => (items || []).map((it) => {
+          const selected = isSelected(di, kind, it.id, it.name, it.selected);
+          // Keep user meal checks even if marked too_far (distance is a warning only)
+          return { ...it, selected };
+        });
+        return {
+          ...d,
+          attractions: mapList(d.attractions, 'attraction'),
+          events: mapList(d.events, 'event'),
+          meals: {
+            lunch: mapList((d.meals || {}).lunch, 'lunch'),
+            dinner: mapList((d.meals || {}).dinner, 'dinner'),
+          },
+          overnight: mapList(d.overnight, 'overnight'),
+          services: mapList(d.services, 'service'),
+        };
+      });
+    }
+
+    function tipHtml(item) {
+      const rows = [];
+      if (item.dwell_note || item.dwell_min || (item.start_time && item.end_time)) {
+        const dwell = item.dwell_note
+          || (item.start_time && item.end_time
+            ? `${item.start_time}–${item.end_time}`
+            : (lang === 'zh'
+              ? `建议逗留约 ${item.dwell_hours || (item.dwell_min/60).toFixed(1)} 小时`
+              : `Suggested dwell ~${item.dwell_hours || (item.dwell_min/60).toFixed(1)} h`));
+        rows.push(`<div class="row"><b>${lang === 'zh' ? '逗留' : 'Dwell'}</b>：${esc(dwell)}</div>`);
+      }
+      if (item.fee || item.price || item.cost) {
+        let feeLine = item.fee || item.price || item.cost;
+        if (item.price_level_label && feeLine !== item.price_level_label) {
+          feeLine += (lang === 'zh' ? ' · ' : ' · ') + item.price_level_label;
+        }
+        rows.push(`<div class="row"><b>${ui.fee || '费用'}</b>：${esc(feeLine)}</div>`);
+        if (item.fee_source && item.fee_source !== 'provided' && item.fee_source !== 'placeholder') {
+          const srcMap = {
+            website: lang === 'zh' ? '来源：官网摘录' : 'Source: website',
+            web_search: lang === 'zh' ? '来源：网络检索（请核对官网）' : 'Source: web search (verify)',
+            reviews: lang === 'zh' ? '来源：评价提及' : 'Source: reviews',
+            catalog: lang === 'zh' ? '来源：常见标价参考' : 'Source: reference rates',
+            price_level: lang === 'zh' ? '来源：消费档位' : 'Source: price level',
+          };
+          rows.push(`<div class="row" style="opacity:.85">${esc(srcMap[item.fee_source] || item.fee_source)}</div>`);
+        }
+      } else if (item.price_level_label) {
+        rows.push(`<div class="row"><b>${ui.fee || '费用'}</b>：${esc(item.price_level_label)}</div>`);
+      }
+      const availNote = item.availability_note || (item.availability && item.availability.note);
+      if (availNote) {
+        rows.push(`<div class="row"><b>${ui.availability || '预订/空位'}</b>：${esc(availNote)}</div>`);
+      } else if (item.booking_required === false) {
+        rows.push(`<div class="row"><b>${ui.availability || '预订/空位'}</b>：${esc(lang === 'zh' ? '无需预订' : 'No booking required')}</div>`);
+      } else if (item.booking_required && item.available) {
+        rows.push(`<div class="row"><b>${ui.availability || '预订/空位'}</b>：${esc(lang === 'zh' ? '需预订 · 有空位' : 'Booking required · available')}</div>`);
+      }
+      if (item.description) rows.push(`<div class="row"><b>${ui.description || '简介'}</b>：${esc(item.description)}</div>`);
+      if (item.address) rows.push(`<div class="row"><b>${ui.address || '地址'}</b>：${esc(item.address)}</div>`);
+      if (item.parking) rows.push(`<div class="row"><b>${ui.parking || '停车'}</b>：${esc(item.parking)}</div>`);
+      if (item.website) rows.push(`<div class="row"><b>${ui.website || '网站'}</b>：<a href="${escAttr(item.website)}" target="_blank" rel="noopener">${esc(item.website)}</a></div>`);
+      if (item.maps_uri) rows.push(`<div class="row"><b>${ui.maps_link || '地图'}</b>：<a href="${escAttr(item.maps_uri)}" target="_blank" rel="noopener">${ui.maps_link || 'Maps'}</a></div>`);
+      if (item.rating != null) rows.push(`<div class="row">★ ${esc(String(item.rating))}</div>`);
+      if (item.window_start || item.window_end) {
+        rows.push(`<div class="row">${esc(item.window_start || '?')} – ${esc(item.window_end || '?')}</div>`);
+      }
+      if (!rows.length) rows.push(`<div class="row">${esc(item.name || '')}</div>`);
+      return rows.join('');
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function escAttr(s) {
+      return esc(s).replace(/"/g, '&quot;');
+    }
+
+    function feeText(item) {
+      return item.fee || item.price || item.cost || null;
+    }
+
+    // Detail tip: appear at cursor after mouse stays still; hide when leaving the tip
+    const TIP_STILL_MS = 480;
+    const TIP_MOVE_PX = 5;
+    let floatTipEl = null;
+    let tipStillTimer = null;
+    let tipTrack = null; // { x, y, html, token }
+
+    function ensureFloatTip() {
+      if (floatTipEl) return floatTipEl;
+      floatTipEl = document.createElement('div');
+      floatTipEl.className = 'it-tip-float';
+      floatTipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(floatTipEl);
+      floatTipEl.addEventListener('mouseleave', () => hideFloatTip());
+      return floatTipEl;
+    }
+
+    function hideFloatTip() {
+      if (tipStillTimer) {
+        clearTimeout(tipStillTimer);
+        tipStillTimer = null;
+      }
+      tipTrack = null;
+      if (floatTipEl) {
+        floatTipEl.classList.remove('is-open');
+        floatTipEl.innerHTML = '';
+      }
+    }
+
+    function placeFloatTip(x, y) {
+      const el = ensureFloatTip();
+      const pad = 14;
+      el.style.left = '0px';
+      el.style.top = '0px';
+      el.classList.add('is-open');
+      const rect = el.getBoundingClientRect();
+      let left = x + pad;
+      let top = y + pad;
+      if (left + rect.width > window.innerWidth - 8) left = x - rect.width - pad;
+      if (top + rect.height > window.innerHeight - 8) top = y - rect.height - pad;
+      el.style.left = `${Math.max(8, left)}px`;
+      el.style.top = `${Math.max(8, top)}px`;
+    }
+
+    function onTipHostMove(e, html) {
+      const x = e.clientX;
+      const y = e.clientY;
+      // Already showing this tip — keep until mouse leaves tip or host
+      if (
+        floatTipEl
+        && floatTipEl.classList.contains('is-open')
+        && tipTrack
+        && tipTrack.html === html
+      ) {
+        return;
+      }
+      if (!tipTrack || tipTrack.html !== html) {
+        tipTrack = { x, y, html };
+        scheduleFloatTip(html, x, y);
+        return;
+      }
+      const dx = x - tipTrack.x;
+      const dy = y - tipTrack.y;
+      if (Math.hypot(dx, dy) >= TIP_MOVE_PX) {
+        tipTrack.x = x;
+        tipTrack.y = y;
+        scheduleFloatTip(html, x, y);
+      }
+    }
+
+    function scheduleFloatTip(html, x, y) {
+      const el = ensureFloatTip();
+      if (tipStillTimer) clearTimeout(tipStillTimer);
+      tipTrack = { x, y, html };
+      tipStillTimer = setTimeout(() => {
+        if (!tipTrack || tipTrack.html !== html) return;
+        el.innerHTML = html;
+        placeFloatTip(tipTrack.x, tipTrack.y);
+        tipStillTimer = null;
+      }, TIP_STILL_MS);
+    }
+
+    function bindDetailTip(host, html) {
+      host.addEventListener('mousemove', (e) => onTipHostMove(e, html));
+      host.addEventListener('mouseleave', (e) => {
+        // Leaving host into the tip itself should keep tip open
+        const to = e.relatedTarget;
+        if (floatTipEl && to && (to === floatTipEl || floatTipEl.contains(to))) return;
+        hideFloatTip();
+      });
+    }
+
+    function renderItemRow(item, kind, dayIndex) {
+      const wrap = document.createElement('div');
+      wrap.className = 'it-item' + (item.too_far ? ' too-far' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      const id = item.id || item.name || '';
+      cb.checked = isSelected(dayIndex, kind, item.id, item.name, item.selected);
+      cb.disabled = false;
+      if (item.too_far && (kind === 'lunch' || kind === 'dinner')) {
+        wrap.title = lang === 'zh'
+          ? '距离较远，仍可勾选安排（会计入车程）'
+          : 'Farther away — still selectable (drive time included)';
+      }
+      cb.dataset.day = String(dayIndex);
+      cb.dataset.kind = kind;
+      cb.dataset.id = id;
+      cb.dataset.name = item.name || '';
+      cb.addEventListener('change', () => {
+        rememberSelection(dayIndex, kind, id, item.name, cb.checked);
+        if (kind === 'attraction' || kind === 'event') {
+          if (itineraryRefreshTimer) clearTimeout(itineraryRefreshTimer);
+          itineraryRefreshTimer = setTimeout(
+            () => refreshItineraryFromChecks({ replan: false }),
+            400,
+          );
+        }
+      });
+      const body = document.createElement('div');
+      body.className = 'it-item-body';
+      const name = document.createElement('div');
+      name.className = 'it-name';
+      let label = item.name || '';
+      if (item.rating != null) label += ` ★${item.rating}`;
+      if (item.landmark_restaurant || item.as_attraction || item.category === 'landmark_restaurant') {
+        label += (lang === 'zh' ? ' · 名餐馆' : ' · landmark food');
+      }
+      name.textContent = label;
+      body.appendChild(name);
+      const fee = feeText(item);
+      if (fee) {
+        const f = document.createElement('div');
+        f.className = 'it-fee';
+        f.textContent = (lang === 'zh' ? '费用：' : 'Fee: ') + fee;
+        body.appendChild(f);
+      }
+      const availNote = item.availability_note || (item.availability && item.availability.note);
+      if (availNote || item.booking_required === false || item.available) {
+        const a = document.createElement('div');
+        a.className = 'it-avail' + (item.booking_required ? ' need' : '');
+        a.textContent = availNote
+          || (item.booking_required === false
+            ? (lang === 'zh' ? '无需预订' : 'No booking required')
+            : (lang === 'zh' ? '需预订 · 有空位' : 'Booking required · available'));
+        body.appendChild(a);
+      }
+      if (item.near_label) {
+        const near = document.createElement('div');
+        near.className = item.too_far ? 'it-far-flag' : 'it-near';
+        near.textContent = item.too_far
+          ? ((lang === 'zh' ? '较远 · ' : 'Far · ') + item.near_label)
+          : item.near_label;
+        body.appendChild(near);
+      }
+      if (item.dwell_note || item.dwell_min || item.start_time) {
+        const dwell = document.createElement('div');
+        dwell.className = 'it-meta';
+        dwell.textContent = item.dwell_note
+          || (item.start_time && item.end_time
+            ? `${item.start_time}–${item.end_time}`
+            : (lang === 'zh'
+              ? `建议逗留约 ${Number(item.dwell_hours || item.dwell_min/60).toFixed(1)} 小时`
+              : `Dwell ~${Number(item.dwell_hours || item.dwell_min/60).toFixed(1)} h`));
+        body.appendChild(dwell);
+      } else if (item.address || item.category) {
+        const meta = document.createElement('div');
+        meta.className = 'it-meta';
+        meta.textContent = item.address || item.category || '';
+        body.appendChild(meta);
+      }
+      bindDetailTip(body, tipHtml(item));
+      wrap.appendChild(cb);
+      wrap.appendChild(body);
+      return wrap;
+    }
+
+    function renderGroup(title, items, kind, dayIndex) {
+      if (!items || !items.length) return null;
+      const g = document.createElement('div');
+      g.className = 'it-group';
+      const t = document.createElement('div');
+      t.className = 'it-group-title';
+      t.textContent = title;
+      g.appendChild(t);
+      items.forEach((it) => g.appendChild(renderItemRow(it, kind, dayIndex)));
+      return g;
+    }
+
+    function showItineraryPanel() {
+      if (!itineraryPanel) return;
+      const wasEmpty = itineraryPanel.classList.contains('is-empty');
+      itineraryPanel.classList.remove('is-empty');
+      if (leftPane) leftPane.classList.add('has-itinerary');
+      if (itineraryEmpty) itineraryEmpty.hidden = true;
+      if (itineraryHint) itineraryHint.hidden = false;
+      if (btnApplyItinerary) btnApplyItinerary.disabled = false;
+      updateScheduleButtonState(currentDayPlans);
+      if (wasEmpty) restoreItinerarySplit();
+      if (itineraryPanelBody && !itineraryPanelBody.dataset.tipScrollBound) {
+        itineraryPanelBody.dataset.tipScrollBound = '1';
+        itineraryPanelBody.addEventListener('scroll', () => hideFloatTip(), { passive: true });
+      }
+    }
+
+    function renderItineraryContent(dayPlans, { preserveScroll } = {}) {
+      if (!dayPlans || !dayPlans.length || !itineraryContent) return;
+      const scrollEl = itineraryPanelBody;
+      const prevScroll = preserveScroll && scrollEl ? scrollEl.scrollTop : 0;
+
+      syncSelectionFromPlans(dayPlans);
+      const plans = applyLocalSelectionToPlans(dayPlans);
+      currentDayPlans = plans;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'itinerary';
+      itineraryHint.textContent = ui.select_hint
+        || (lang === 'zh'
+          ? '勾选表示愿意参加；悬停查看详情与费用。每天均含午餐/晚餐备选。勾选景点后会按距离刷新餐馆。'
+          : 'Check to join; hover for details & fees. Every day has lunch/dinner options.');
+
+      plans.forEach((d) => {
+        const day = document.createElement('div');
+        day.className = 'it-day';
+        const h = document.createElement('h4');
+        h.textContent = (lang === 'zh' ? `第 ${d.day_index} 天 · ` : `Day ${d.day_index} · `) + (d.label || '');
+        day.appendChild(h);
+        const lunch = (d.meals || {}).lunch || [];
+        const dinner = (d.meals || {}).dinner || [];
+        const groups = [
+          [ui.attractions || '景点', d.attractions, 'attraction'],
+          [ui.events || '活动', d.events, 'event'],
+          [(ui.lunch || '午餐'), lunch, 'lunch'],
+          [(ui.dinner || '晚餐'), dinner, 'dinner'],
+          [ui.overnight || '过夜', d.overnight, 'overnight'],
+          [ui.services || '补给', d.services, 'service'],
+        ];
+        groups.forEach(([title, items, kind]) => {
+          const list = (items && items.length)
+            ? items
+            : ((kind === 'lunch' || kind === 'dinner')
+              ? [{
+                  id: `${kind}_empty_${d.day_index}`,
+                  name: lang === 'zh' ? '（暂无选项）' : '(No options)',
+                  selected: false,
+                }]
+              : null);
+          if (!list) return;
+          const g = renderGroup(title, list, kind, d.day_index);
+          if (g) day.appendChild(g);
+        });
+        // Schedule is shown in a dedicated popup after「重新安排」, not mixed with checkboxes
+        wrap.appendChild(day);
+      });
+
+      itineraryContent.replaceChildren(wrap);
+      itineraryEl = itineraryContent;
+      showItineraryPanel();
+      updateScheduleButtonState(plans);
+      if (preserveScroll && scrollEl) {
+        scrollEl.scrollTop = prevScroll;
+      }
+    }
+
+    /** First plan fills left itinerary panel; soft refresh keeps scroll. */
+    function renderItinerary(dayPlans, opts) {
+      if (!dayPlans || !dayPlans.length) return;
+      if (opts && opts.resetSelection) itinerarySelection.clear();
+      syncSelectionFromPlans(dayPlans);
+      currentDayPlans = dayPlans;
+      const legacy = document.getElementById('btnOpenItinerary');
+      if (legacy) legacy.remove();
+      renderItineraryContent(dayPlans, {
+        preserveScroll: !(opts && opts.autoOpen),
+      });
+    }
+
+    function collectItineraryChecks() {
+      // Prefer live DOM if modal content exists; else rebuild from local map + plans
+      if (itineraryContent && itineraryContent.querySelector('input[type=checkbox]')) {
+        const items = [];
+        itineraryContent.querySelectorAll('input[type=checkbox]').forEach((cb) => {
+          const day = Number(cb.dataset.day);
+          const kind = cb.dataset.kind;
+          const id = cb.dataset.id;
+          const name = cb.dataset.name;
+          rememberSelection(day, kind, id, name, cb.checked);
+          items.push({
+            day_index: day,
+            kind,
+            id,
+            name,
+            selected: !!cb.checked,
+          });
+        });
+        return items;
+      }
+      const items = [];
+      itinerarySelection.forEach((selected, key) => {
+        const [day, kind, id] = key.split('|');
+        items.push({
+          day_index: Number(day),
+          kind,
+          id,
+          name: id,
+          selected: !!selected,
+        });
+      });
+      return items;
+    }
+
+    function plansHaveSchedule(dayPlans) {
+      return (dayPlans || []).some((d) => {
+        const blocks = (d.schedule || {}).blocks || [];
+        return blocks.length > 0;
+      });
+    }
+
+    function updateScheduleButtonState(dayPlans) {
+      const btn = document.getElementById('btnViewSchedule');
+      if (!btn) return;
+      btn.disabled = !plansHaveSchedule(dayPlans || currentDayPlans);
+    }
+
+    function buildScheduleModalHtml(dayPlans) {
+      const frag = document.createDocumentFragment();
+      (dayPlans || []).forEach((d) => {
+        const sched = d.schedule || {};
+        const blocks = sched.blocks || [];
+        const day = document.createElement('div');
+        day.className = 'day-block';
+        const h = document.createElement('h4');
+        h.textContent = (lang === 'zh' ? `第 ${d.day_index} 天 · ` : `Day ${d.day_index} · `) + (d.label || '');
+        day.appendChild(h);
+        if (!blocks.length) {
+          const p = document.createElement('div');
+          p.className = 'summary';
+          p.textContent = sched.summary
+            || (lang === 'zh' ? '暂无时间表，请勾选后点「重新安排」。' : 'No schedule yet — select items and apply.');
+          day.appendChild(p);
+          frag.appendChild(day);
+          return;
+        }
+        const ul = document.createElement('ul');
+        blocks.forEach((b) => {
+          const li = document.createElement('li');
+          const dur = b.duration_min
+            ? (lang === 'zh' ? `（${b.duration_min} 分钟）` : ` (${b.duration_min} min)`)
+            : '';
+          const km = b.distance_km != null
+            ? (lang === 'zh' ? ` · ${b.distance_km} km` : ` · ${b.distance_km} km`)
+            : '';
+          li.textContent = `${b.start || ''}–${b.end || ''}  ${b.label || b.name || ''}${km}${dur}`;
+          if (b.kind === 'buffer') li.className = 'it-sched-buffer';
+          if (b.kind === 'drive') li.className = 'it-sched-drive';
+          if (b.kind === 'lunch' || b.kind === 'dinner') li.className = 'it-sched-meal';
+          ul.appendChild(li);
+        });
+        day.appendChild(ul);
+        if (sched.summary) {
+          const s = document.createElement('div');
+          s.className = 'summary';
+          s.textContent = sched.summary;
+          day.appendChild(s);
+        }
+        // Drive legs already appear as timeline rows; only note total if present
+        if (sched.drive_summary) {
+          const s = document.createElement('div');
+          s.className = 'summary';
+          s.textContent = (lang === 'zh' ? '车程合计：' : 'Drives total: ') + sched.drive_summary;
+          day.appendChild(s);
+        }
+        frag.appendChild(day);
+      });
+      return frag;
+    }
+
+    function openScheduleModal(dayPlans) {
+      const backdrop = document.getElementById('scheduleModalBackdrop');
+      const body = document.getElementById('scheduleModalBody');
+      const title = document.getElementById('scheduleModalTitle');
+      if (!backdrop || !body) return;
+      if (title) {
+        title.textContent = ui.schedule_title
+          || (lang === 'zh' ? '完整行程时间表' : 'Full day schedule');
+      }
+      body.replaceChildren(buildScheduleModalHtml(dayPlans || currentDayPlans));
+      backdrop.hidden = false;
+    }
+
+    function closeScheduleModal() {
+      const backdrop = document.getElementById('scheduleModalBackdrop');
+      if (backdrop) backdrop.hidden = true;
+    }
+
+    async function refreshItineraryFromChecks({ replan }) {
+      const items = collectItineraryChecks();
+      if (!items.length && !replan) return;
+      const data = await postJSON('/api/itinerary/select', {
+        items,
+        lang,
+        replan: !!replan,
+        live_refresh: !replan,
+      });
+      const plans = data.day_plans || (data.trip && data.trip.day_plans);
+      if (plans) {
+        currentDayPlans = plans;
+        renderItineraryContent(plans, { preserveScroll: true });
+      }
+      if (replan) {
+        addBubble('agent', data.confirmation || JSON.stringify(data));
+        if (data.map) renderMap(data.map);
+        const stops = (data.selection_summary || {}).stops || [];
+        if (stops.length && data.map) {
+          const pois = (data.map.pois || []).concat(
+            stops.map((s) => ({
+              name: s.name,
+              lat: s.lat,
+              lng: s.lng,
+              role: s.kind === 'overnight' ? 'overnight' : 'day_stop',
+              category: s.kind,
+            }))
+          );
+          renderMap({ ...data.map, pois });
+        }
+        // Show the complete schedule in a popup (not buried in the checkbox list)
+        if (plansHaveSchedule(plans)) {
+          openScheduleModal(plans);
+        } else {
+          addBubble(
+            'agent',
+            lang === 'zh'
+              ? '已按勾选更新，但尚未生成时间块。请确认至少勾选了景点/活动/过夜等项目。'
+              : 'Updated, but no schedule blocks yet. Select sights/events/overnight and apply again.',
+          );
+        }
+      }
+    }
+
+    async function applyItinerarySelections() {
+      await refreshItineraryFromChecks({ replan: true });
+    }
+
+    if (btnApplyItinerary) btnApplyItinerary.onclick = applyItinerarySelections;
+    const btnViewSchedule = document.getElementById('btnViewSchedule');
+    if (btnViewSchedule) {
+      btnViewSchedule.onclick = () => openScheduleModal(currentDayPlans);
+    }
+    const btnCloseSchedule = document.getElementById('btnCloseSchedule');
+    if (btnCloseSchedule) btnCloseSchedule.onclick = closeScheduleModal;
+    const scheduleBackdrop = document.getElementById('scheduleModalBackdrop');
+    if (scheduleBackdrop) {
+      scheduleBackdrop.addEventListener('click', (e) => {
+        if (e.target === scheduleBackdrop) closeScheduleModal();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeScheduleModal();
+    });
+
+    function addThinking(thinking) {
+      if (!thinking || !thinking.steps || !thinking.steps.length) return;
+      const details = document.createElement('details');
+      details.className = 'bubble thinking';
+      details.open = thinking.open !== false;
+      const summary = document.createElement('summary');
+      const label = thinking.label || (ui.thinking_label || '思考过程');
+      summary.textContent = `${label} · ${thinking.steps.length}`;
+      details.appendChild(summary);
+      thinking.steps.forEach((s) => {
+        const row = document.createElement('div');
+        row.className = 'step';
+        const title = document.createElement('div');
+        title.className = 'step-title';
+        const kind = document.createElement('span');
+        kind.className = 'step-kind';
+        kind.textContent = s.kind || 'step';
+        title.appendChild(kind);
+        title.appendChild(document.createTextNode(s.title || ''));
+        const detail = document.createElement('div');
+        detail.textContent = s.detail || '';
+        row.appendChild(title);
+        row.appendChild(detail);
+        details.appendChild(row);
+      });
+      messages.appendChild(details);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function showCanvas(url, prompt) {
+      if (!url) return;
+      canvasImg.style.display = 'block';
+      canvasImg.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+      if (prompt) ask.textContent = prompt;
+    }
+
+    async function postJSON(path, body, opts = {}) {
+      const timeoutMs = opts.timeoutMs || 0;
+      const ctrl = timeoutMs ? new AbortController() : null;
+      const timer = timeoutMs
+        ? setTimeout(() => ctrl.abort(), timeoutMs)
+        : null;
+      try {
+        const r = await fetch(path, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body || {}),
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        return r.json();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('modeSelect').classList.toggle('mode-on', m === 'select');
+      document.getElementById('modeAvoid').classList.toggle('mode-on', m === 'avoid');
+      if (gmap) gmap.setOptions({ draggableCursor: m === 'avoid' ? 'crosshair' : null });
+      ask.textContent = m === 'select'
+        ? (ui.mode_select_hint || '模式：点击营地标记 → 设为过夜偏好并改线')
+        : (ui.mode_avoid_hint || '模式：连点画避让区（≥3 点）→ 提交后自动改线');
+    }
+
+    function ll(lat, lng) {
+      return { lat: Number(lat), lng: Number(lng) };
+    }
+
+    function clearOverlays() {
+      if (routePolyline) { routePolyline.setMap(null); routePolyline = null; }
+      avoidPolygons.forEach(p => p.setMap(null));
+      avoidPolygons = [];
+      poiMarkers.forEach(m => m.setMap(null));
+      poiMarkers = [];
+      viaMarkers.forEach(m => m.setMap(null));
+      viaMarkers = [];
+      clearDraftGraphics();
+    }
+
+    function clearDraftGraphics() {
+      if (draftPolygon) { draftPolygon.setMap(null); draftPolygon = null; }
+      draftMarkers.forEach(m => m.setMap(null));
+      draftMarkers = [];
+    }
+
+    function drawDraft() {
+      clearDraftGraphics();
+      if (!gmap || !draftRing.length) {
+        btnCommitAvoid.disabled = true;
+        return;
+      }
+      const path = draftRing.map(([lat, lng]) => ll(lat, lng));
+      draftRing.forEach(([lat, lng], i) => {
+        draftMarkers.push(new google.maps.Marker({
+          map: gmap,
+          position: ll(lat, lng),
+          label: { text: String(i + 1), color: '#041018', fontSize: '11px', fontWeight: '700' },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 7,
+            fillColor: '#e8a54b',
+            fillOpacity: 1,
+            strokeColor: '#041018',
+            strokeWeight: 1,
+          },
+        }));
+      });
+      draftPolygon = new google.maps.Polygon({
+        map: gmap,
+        paths: path,
+        strokeColor: '#e8a54b',
+        strokeOpacity: 0.95,
+        strokeWeight: 2,
+        fillColor: '#e8a54b',
+        fillOpacity: draftRing.length >= 3 ? 0.22 : 0.08,
+        clickable: false,
+      });
+      btnCommitAvoid.disabled = draftRing.length < 3;
+    }
+
+    function fitToData(data) {
+      const bounds = new google.maps.LatLngBounds();
+      let n = 0;
+      (data.route || []).forEach(([lat, lng]) => { bounds.extend(ll(lat, lng)); n++; });
+      (data.pois || []).forEach(p => { bounds.extend(ll(p.lat, p.lng)); n++; });
+      (data.avoid_polygons || []).forEach(poly => {
+        (poly.ring || []).forEach(([lat, lng]) => { bounds.extend(ll(lat, lng)); n++; });
+      });
+      (data.via_waypoints || []).forEach(v => { bounds.extend(ll(v.lat, v.lng)); n++; });
+      draftRing.forEach(([lat, lng]) => { bounds.extend(ll(lat, lng)); n++; });
+      if (n) gmap.fitBounds(bounds, 48);
+    }
+
+    function renderMap(data) {
+      mapData = data || mapData;
+      if (!mapData) return;
+      if (!mapsReady || !gmap) {
+        ask.textContent = '地图引擎未就绪，数据已缓存，稍后重试渲染。';
+        return;
+      }
+      clearOverlays();
+
+      const path = (mapData.route || []).map(([lat, lng]) => ll(lat, lng));
+      if (path.length >= 2) {
+        routePolyline = new google.maps.Polyline({
+          map: gmap,
+          path,
+          geodesic: true,
+          strokeColor: '#3d9cf0',
+          strokeOpacity: 0.95,
+          strokeWeight: 5,
+        });
+      }
+
+      (mapData.avoid_polygons || []).forEach(poly => {
+        const ring = poly.ring || [];
+        if (ring.length < 3) return;
+        avoidPolygons.push(new google.maps.Polygon({
+          map: gmap,
+          paths: ring.map(([lat, lng]) => ll(lat, lng)),
+          strokeColor: '#e85d5d',
+          strokeOpacity: 0.95,
+          strokeWeight: 2,
+          fillColor: '#e85d5d',
+          fillOpacity: 0.28,
+          clickable: false,
+        }));
+      });
+
+      const preferredId = (mapData.preferred_overnight || {}).id
+        || (mapData.preferred_overnight || {}).name;
+
+      (mapData.pois || []).forEach(p => {
+        const role = p.role || (
+          /dump|water|propane|laundry|fuel/i.test(p.category || '') ? 'service'
+          : /hike|walk-in|boat/i.test((p.access || '') + (p.description || '')) ? 'overnight_ineligible'
+          : 'overnight'
+        );
+        const selected = preferredId && (preferredId === p.id || preferredId === p.name);
+        const isOvernight = role === 'overnight';
+        const fill = selected ? '#3ecf8e'
+          : role === 'service' ? '#e8a54b'
+          : role === 'overnight_ineligible' ? '#8fa3b8'
+          : '#ffffff';
+        const stroke = selected ? '#1a7a4a'
+          : role === 'service' ? '#a66b1a'
+          : role === 'overnight_ineligible' ? '#5a6a7a'
+          : '#3d9cf0';
+        const marker = new google.maps.Marker({
+          map: gmap,
+          position: ll(p.lat, p.lng),
+          title: `${p.name} (${p.category || ''}${role !== 'overnight' ? ' · 不可过夜' : ''})`,
+          icon: {
+            path: role === 'service'
+              ? google.maps.SymbolPath.BACKWARD_CLOSED_ARROW
+              : google.maps.SymbolPath.CIRCLE,
+            scale: selected ? 11 : 8,
+            fillColor: fill,
+            fillOpacity: 1,
+            strokeColor: stroke,
+            strokeWeight: 2,
+          },
+        });
+        const hint = isOvernight
+          ? '点击设为过夜偏好'
+          : (role === 'service'
+            ? '补给点（排污/加水等），不可选为过夜营地'
+            : '不通公路/不可驾车抵达，不可选为过夜营地');
+        const info = new google.maps.InfoWindow({
+          content: `<div style="color:#111;font:13px/1.35 sans-serif;max-width:240px">
+            <b>${p.name}</b><br/>${p.category || ''}<br/>
+            <span style="color:#555">${hint}</span></div>`,
+        });
+        marker.addListener('mouseover', () => info.open({ map: gmap, anchor: marker }));
+        marker.addListener('mouseout', () => info.close());
+        if (isOvernight) {
+          marker.addListener('click', () => {
+            if (mode !== 'select') return;
+            selectOvernight(p);
+          });
+        } else {
+          marker.addListener('click', () => {
+            addBubble('agent', `${p.name}：${hint}`);
+          });
+        }
+        poiMarkers.push(marker);
+      });
+
+      (mapData.via_waypoints || []).forEach(v => {
+        viaMarkers.push(new google.maps.Marker({
+          map: gmap,
+          position: ll(v.lat, v.lng),
+          title: v.reason || v.kind,
+          icon: {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 5,
+            fillColor: v.kind === 'preferred_overnight' ? '#3ecf8e' : '#e8a54b',
+            fillOpacity: 1,
+            strokeColor: '#041018',
+            strokeWeight: 1,
+            rotation: 0,
+          },
+        }));
+      });
+
+      drawDraft();
+      fitToData(mapData);
+
+      const meta = mapData.route_meta || {};
+      if (meta.replanned) {
+        ask.textContent = `Google 地图已更新改线 · ${meta.distance_km || '?'} km · 途经点 ${(mapData.via_waypoints || []).length}`;
+      } else {
+        ask.textContent = '真实 Google 地图：蓝线=路线，红区=避让，圆点=营地。';
+      }
+    }
+
+    async function selectOvernight(place) {
+      const data = await postJSON('/api/canvas/annotate', { kind: 'select_overnight', place });
+      addBubble('agent', data.confirmation || JSON.stringify(data));
+      if (data.map) renderMap(data.map);
+    }
+
+    async function commitAvoid() {
+      if (draftRing.length < 3) return;
+      const data = await postJSON('/api/canvas/annotate', {
+        kind: 'avoid_polygon',
+        ring: draftRing,
+        label: 'canvas_avoid_' + (Date.now() % 10000),
+      });
+      draftRing = [];
+      addBubble('agent', data.confirmation || JSON.stringify(data));
+      if (data.map) renderMap(data.map);
+      else renderMap(mapData);
+    }
+
+    function onMapClick(ev) {
+      if (mode !== 'avoid' || !ev.latLng) return;
+      draftRing.push([ev.latLng.lat(), ev.latLng.lng()]);
+      drawDraft();
+    }
+
+    function loadGoogleMaps(apiKey) {
+      return new Promise((resolve, reject) => {
+        if (window.google && window.google.maps) {
+          resolve();
+          return;
+        }
+        const cb = '__rvMapsInit';
+        window[cb] = () => resolve();
+        const s = document.createElement('script');
+        s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=${cb}&v=weekly`;
+        s.async = true;
+        s.onerror = () => reject(new Error('Maps JS script failed to load'));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function initGoogleMap() {
+      const cfg = await fetch('/api/maps-config').then(r => r.json());
+      if (!cfg.enabled || !cfg.apiKey) {
+        mapFallback.style.display = 'block';
+        mapFallback.textContent = cfg.hint || '未配置 Google Maps API Key';
+        ask.textContent = '无法加载 Google 地图：缺少 API Key';
+        return;
+      }
+      try {
+        await loadGoogleMaps(cfg.apiKey);
+        gmap = new google.maps.Map(document.getElementById('gmap'), {
+          center: { lat: 44.5, lng: -76.5 },
+          zoom: 6,
+          mapTypeControl: true,
+          streetViewControl: false,
+          fullscreenControl: true,
+          gestureHandling: 'greedy',
+        });
+        mapClickListener = gmap.addListener('click', onMapClick);
+        mapsReady = true;
+        ask.textContent = 'Google 地图已就绪';
+        const data = await fetch('/api/map').then(r => r.json());
+        renderMap(data);
+      } catch (err) {
+        mapFallback.style.display = 'block';
+        mapFallback.innerHTML = `
+          <p><b>Google 地图加载失败</b></p>
+          <p>${String(err && err.message || err)}</p>
+          <p>请确认 Cloud Console 已启用 <b>Maps JavaScript API</b>，
+          且密钥允许 <code>http://127.0.0.1:8787/*</code> 引用。</p>`;
+        ask.textContent = 'Google 地图加载失败（见面板说明）';
+        addBubble('agent', 'Google 地图未能加载。请检查 Maps JavaScript API 是否已启用、密钥是否限制了 localhost。');
+      }
+    }
+
+    async function getClientLocation() {
+      if (!navigator.geolocation) return null;
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 4500,
+            maximumAge: 300000,
+          });
+        });
+        return {
+          client_lat: pos.coords.latitude,
+          client_lng: pos.coords.longitude,
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function sendText(text) {
+      if (!text.trim()) return;
+      addBubble('user', text);
+      input.value = '';
+      const looksTrip = /多伦多|千岛|蒙特利尔|toronto|thousand|montreal|\/trip|\/plan|天|行程|去|到/i.test(text);
+      if (looksTrip) startBoardPoll();
+      // Silently attach browser location when available (used if user omitted origin)
+      const loc = await getClientLocation();
+      let data;
+      try {
+        data = await postJSON('/api/chat', {
+          message: text,
+          lang,
+          ...(loc || {}),
+        }, { timeoutMs: 12 * 60 * 1000 });
+      } finally {
+        stopBoardPoll();
+      }
+      // If server needs origin and we just got permission / a fix, retry once with coords
+      if (data && data.needs_origin && !loc) {
+        const loc2 = await getClientLocation();
+        if (loc2) {
+          try {
+            data = await postJSON('/api/chat', {
+              message: text,
+              lang,
+              ...loc2,
+            }, { timeoutMs: 12 * 60 * 1000 });
+          } catch (_) { /* keep previous ask */ }
+        }
+      }
+      if (data.lang) {
+        lang = data.lang;
+        localStorage.setItem('rv_lang', lang);
+      }
+      if (data.ui) applyUi(data.ui);
+      if (data.profile) applyProfile(data.profile);
+      if (data.needs_profile && data.profile && data.profile.ask && !(data.reply || '').includes((data.profile.ask || '').slice(0, 12))) {
+        // reply already contains the question in most paths
+      }
+      if (data.task_board) addTaskBoard(data.task_board);
+      else if (liveBoardEl) liveBoardEl = null;
+      if (data.thinking) addThinking(data.thinking);
+      addBubble('agent', data.reply || JSON.stringify(data));
+      const plans = (data.trip_plan && data.trip_plan.day_plans)
+        || data.day_plans
+        || (data.trip && data.trip.day_plans);
+      if (plans) {
+        itinerarySelection.clear();
+        renderItinerary(plans, { resetSelection: true, autoOpen: true });
+      }
+      if (data.downloads) addDownloads(data.downloads);
+      if (data.canvas && data.canvas.image_url) {
+        showCanvas(data.canvas.image_url, data.canvas.prompt);
+      }
+      if (data.map) renderMap(data.map);
+      if (data.resume_handle) {
+        resumeHandle = data.resume_handle;
+        btnResume.disabled = false;
+      }
+    }
+
+    document.getElementById('send').onclick = () => sendText(input.value);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendText(input.value);
+    });
+    document.getElementById('btnTrip').onclick = () => sendText(
+      lang === 'zh'
+        ? '安排从多伦多到千岛湖的旅游行程，探索沿途周边的景点、游行、活动等。'
+        : 'Plan a Toronto to Thousand Islands trip exploring attractions, parades and events along the way.'
+    );
+    document.getElementById('btnPlan').onclick = () => sendText('/plan');
+    document.getElementById('btnReplan').onclick = () => sendText('/replan');
+    document.getElementById('btnServices').onclick = () => sendText('/services');
+    document.getElementById('btnEvents').onclick = () => sendText('/events');
+    document.getElementById('btnLangZh').onclick = () => setLang('zh');
+    document.getElementById('btnLangEn').onclick = () => setLang('en');
+    btnResume.onclick = () => sendText('/resume');
+    document.getElementById('modeSelect').onclick = () => setMode('select');
+    document.getElementById('modeAvoid').onclick = () => setMode('avoid');
+    document.getElementById('btnClearDraft').onclick = () => {
+      draftRing = [];
+      drawDraft();
+    };
+    btnCommitAvoid.onclick = commitAvoid;
+
+    const PROFILE_LS_KEY = 'rv_traveler_profile';
+    let interestOptions = [];
+    let selectedInterests = [];
+    let interestSaveTimer = null;
+
+    function renderInterestChips() {
+      const wrap = document.getElementById('interestChips');
+      if (!wrap) return;
+      const selected = new Set(selectedInterests || []);
+      wrap.innerHTML = '';
+      (interestOptions || []).forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'interest-chip' + (selected.has(opt.id) ? ' on' : '');
+        btn.textContent = opt.label || opt.id;
+        btn.dataset.id = opt.id;
+        btn.onclick = () => toggleInterest(opt.id);
+        wrap.appendChild(btn);
+      });
+    }
+
+    function toggleInterest(id) {
+      const set = new Set(selectedInterests || []);
+      if (set.has(id)) set.delete(id);
+      else set.add(id);
+      selectedInterests = Array.from(set);
+      renderInterestChips();
+      if (interestSaveTimer) clearTimeout(interestSaveTimer);
+      interestSaveTimer = setTimeout(() => {
+        saveInterests(selectedInterests).catch((e) => addBubble('agent', String(e)));
+      }, 350);
+    }
+
+    async function saveInterests(ids) {
+      const data = await postJSON('/api/profile', { interests: ids });
+      applyProfile(data);
+      const plans = (data.trip_plan && data.trip_plan.day_plans) || data.day_plans;
+      if (plans && plans.length) {
+        renderItinerary(plans, { resetSelection: true, autoOpen: false });
+        addBubble(
+          'agent',
+          lang === 'zh'
+            ? `已更新爱好并重排景点预选：${(data.interest_labels || ids).join('、') || '（无）'}。完整沿途重搜请再点规划。`
+            : `Updated hobbies and re-ranked picks: ${(data.interest_labels || ids).join(', ') || '(none)'}. Plan again to re-search along the route.`,
+        );
+      } else {
+        addBubble(
+          'agent',
+          lang === 'zh'
+            ? `已更新爱好：${(data.interest_labels || ids).join('、') || '（无）'}。下次规划会沿途优先检索这些。`
+            : `Updated hobbies: ${(data.interest_labels || ids).join(', ') || '(none)'}. Next plan will search along the route for these.`,
+        );
+      }
+    }
+
+    function applyProfile(payload) {
+      if (!payload) return;
+      const p = payload.profile || payload;
+      try {
+        localStorage.setItem(PROFILE_LS_KEY, JSON.stringify(p));
+      } catch (_) { /* ignore */ }
+      const sum = document.getElementById('profileSummary');
+      if (sum) {
+        if (payload.summary) {
+          sum.textContent = (lang === 'zh' ? '已记住：' : 'Remembered: ') + payload.summary;
+        } else if (payload.complete) {
+          sum.textContent = lang === 'zh' ? '资料已齐全' : 'Profile complete';
+        } else {
+          sum.textContent = lang === 'zh' ? '对话中提问收集资料…' : 'Collecting details in chat…';
+        }
+      }
+      if (payload.interest_options) interestOptions = payload.interest_options;
+      selectedInterests = Array.isArray(p.interests) ? [...p.interests] : [];
+      renderInterestChips();
+    }
+
+    async function resetProfile() {
+      const data = await fetch('/api/profile', { method: 'DELETE' }).then((r) => r.json());
+      try { localStorage.removeItem(PROFILE_LS_KEY); } catch (_) { /* ignore */ }
+      applyProfile(data);
+      addBubble('agent', (lang === 'zh'
+        ? '已清除记忆。'
+        : 'Cleared memory. ') + (data.ask || ''));
+    }
+
+    document.getElementById('btnProfileReset').onclick = () => {
+      resetProfile().catch((e) => addBubble('agent', String(e)));
+    };
+
+    (async () => {
+      try {
+        const data = await postJSON('/api/lang', { lang });
+        applyUi(data.ui || {});
+      } catch (_) { /* ignore */ }
+      try {
+        // Prefer server memory. Do NOT POST stale localStorage over it (that wiped hobbies).
+        const remote = await fetch('/api/profile').then((r) => r.json());
+        const rp = (remote && remote.profile) || {};
+        const serverHasMemory = !!(
+          rp.updated_at
+          || rp.passport_identity
+          || (rp.interests && rp.interests.length)
+          || remote.complete
+        );
+        const cached = localStorage.getItem(PROFILE_LS_KEY);
+        if (!serverHasMemory && cached) {
+          const parsed = JSON.parse(cached);
+          const synced = await postJSON('/api/profile', parsed);
+          applyProfile(synced);
+          if (synced.ask) addBubble('agent', synced.ask);
+          else addBubble(
+            'agent',
+            lang === 'zh'
+              ? '已从本机恢复资料到服务器。可直接规划；或点「重置记忆」重新回答。'
+              : 'Restored local profile to server. Plan a trip, or Reset to re-answer.',
+          );
+        } else {
+          applyProfile(remote);
+          if (remote.ask) addBubble('agent', remote.ask);
+          else addBubble(
+            'agent',
+            lang === 'zh'
+              ? '已恢复服务器记住的资料。可直接规划；爱好可在上方点选或聊天修改。'
+              : 'Restored server profile. Plan a trip; edit hobbies above or in chat.',
+          );
+        }
+      } catch (_) {
+        addBubble(
+          'agent',
+          lang === 'zh'
+            ? '您好。规划前我会在对话框里提问；请直接回答。'
+            : 'Hi. I\'ll ask questions in chat — please reply in the box.',
+        );
+      }
+      setMode('select');
+      bindLeftSplitBar();
+      restoreItinerarySplit();
+      initGoogleMap();
+    })();
+  </script>
+</body>
+</html>

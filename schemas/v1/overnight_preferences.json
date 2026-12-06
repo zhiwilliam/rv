@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rv.local/schemas/v1/overnight_preferences.json",
+  "title": "OvernightPreferences",
+  "type": "object",
+  "description": "Structured overnight / stop preferences. Planner LLM decides how to apply them; do not hardcode stop spacing.",
+  "properties": {
+    "arrival_window": {
+      "type": "object",
+      "properties": {
+        "earliest_local": { "type": ["string", "null"], "description": "HH:MM local" },
+        "latest_local": { "type": ["string", "null"], "description": "Prefer arrive by; soft unless hard=true" },
+        "hard": { "type": "boolean", "default": false }
+      }
+    },
+    "daily_drive": {
+      "type": "object",
+      "properties": {
+        "max_hours": { "type": ["number", "null"] },
+        "max_distance_km": { "type": ["number", "null"] },
+        "avoid_night_driving": { "type": "boolean", "default": true }
+      }
+    },
+    "hookup": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "any",
+            "none_boondock",
+            "dump_water_only",
+            "electric_only",
+            "water_electric",
+            "full_hookup"
+          ],
+          "default": "any"
+        },
+        "amps": { "type": ["string", "null"], "description": "30A|50A|unknown" },
+        "must_have": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["dump", "fresh_water", "electric", "sewer", "wifi", "laundry", "shower"]
+          }
+        }
+      }
+    },
+    "site_style": {
+      "type": "object",
+      "properties": {
+        "allow_boondock": { "type": "boolean", "default": true },
+        "allow_private_campground": { "type": "boolean", "default": true },
+        "allow_public_park": { "type": "boolean", "default": true },
+        "allow_uncertain_policy_stops": {
+          "type": "boolean",
+          "default": false,
+          "description": "e.g. retail overnight with unclear policy"
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string", "default": "USD" },
+        "per_night_max": { "type": ["number", "null"] }
+      }
+    },
+    "vehicle_constraints_ref": {
+      "type": "string",
+      "description": "Optional pointer to vehicle profile fields (length/height/electrical)"
+    },
+    "notes": { "type": "string" }
+  }
+}
